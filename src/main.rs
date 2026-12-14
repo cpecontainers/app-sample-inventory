@@ -38,6 +38,7 @@ static SCHEMA: Schema = Schema {
         param("Kernel", usp::STRING),
         param("OS", usp::STRING),
         param("Firmware", usp::STRING),
+        param("Build", usp::STRING),
         param("ScannedAt", usp::DATE_TIME),
         param("ExecutableDigest", usp::STRING),
         param("ExecutableCount", usp::UNSIGNED_INT),
@@ -101,6 +102,7 @@ fn params(inv: &Inventory, scanned_at: u64) -> Vec<(String, String)> {
         ("Kernel".to_string(), inv.kernel.clone()),
         ("OS".to_string(), inv.os.clone()),
         ("Firmware".to_string(), inv.firmware.clone()),
+        ("Build".to_string(), inv.build.clone()),
         ("ScannedAt".to_string(), date_time(scanned_at)),
         (
             "ExecutableDigest".to_string(),
@@ -175,6 +177,7 @@ impl Model for Shared {
             ("Kernel", inv.kernel.clone()),
             ("OS", inv.os.clone()),
             ("Firmware", inv.firmware.clone()),
+            ("Build", inv.build.clone()),
             ("ExecutableDigest", inv.executable_digest.clone()),
             ("ExecutableCount", inv.executable_count.to_string()),
         ];
@@ -268,11 +271,12 @@ fn main() {
         let root_path = Path::new(&root);
         let host = root_path.join("etc").is_dir() || root_path.join("usr").is_dir();
         let mut inv = scan::scan(root_path, host);
-        // The firmware's own data model names its build better than a
-        // release file does: on RDK-B os-release gives only "6.1".
-        if let Some(v) = firmware_from_data_model(client_socket.as_deref()) {
-            inv.firmware = v;
-        }
+        // The firmware's version as its data model gives it, which is
+        // what an ACS knows it by; without the Broker, the release file's
+        // build. Build keeps the release file's, which on OpenWrt and
+        // prplOS names the exact revision.
+        inv.firmware =
+            firmware_from_data_model(client_socket.as_deref()).unwrap_or_else(|| inv.build.clone());
         let at = now();
         let body = bulk_data(&inv, at);
         println!(
@@ -307,7 +311,8 @@ mod tests {
     fn inv() -> Inventory {
         Inventory {
             os: "OpenWrt 24.10.8".into(),
-            firmware: "r29233-443ec4032a".into(),
+            firmware: "24.10.8".into(),
+            build: "r29233-443ec4032a".into(),
             kernel: "6.6.144".into(),
             host: true,
             components: vec![Component {
