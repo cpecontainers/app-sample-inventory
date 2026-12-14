@@ -263,7 +263,11 @@ fn markers_in(path: &Path) -> (Vec<(&'static str, String)>, String) {
             let mut from = 0;
             while let Some(i) = find(&data[from..], marker) {
                 let at = from + i + marker.len();
-                if let Some(v) = version_at(&data[at..]) {
+                // OpenSSL names its own build "OpenSSL 3.0.21 19 Aug 2025"; a
+                // shorter "OpenSSL 3.0" is another program's requirement,
+                // not a copy of OpenSSL.
+                let ok = |v: &String| *name != "openssl" || v.matches('.').count() >= 2;
+                if let Some(v) = version_at(&data[at..]).filter(ok) {
                     found.push((name, v));
                     break;
                 }
@@ -535,6 +539,29 @@ mod tests {
         assert_ne!(b.executable_digest, a.executable_digest);
         let d = b.components.iter().find(|c| c.name == "dropbear").unwrap();
         assert_eq!(d.sha256.len(), 64);
+    }
+
+    #[test]
+    fn a_requirement_on_openssl_is_not_a_copy_of_it() {
+        let r = root();
+        put(
+            &r,
+            "usr/lib/libsyslog.so",
+            &elf(b"needs OpenSSL 3.2 or newer"),
+        );
+        put(
+            &r,
+            "usr/lib/libcrypto.so.3",
+            &elf(b"OpenSSL 3.0.21 19 Aug 2025"),
+        );
+        let inv = scan(&r, true);
+        let v: Vec<_> = inv
+            .components
+            .iter()
+            .filter(|c| c.name == "openssl")
+            .map(|c| c.version.as_str())
+            .collect();
+        assert_eq!(v, ["3.0.21"]);
     }
 
     #[test]
