@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/cpecontainers/app-sample-inventory/compare/v0.3.0...v0.3.1) (2026-12-14)
+
+
+### Fixed
+
+* a program's requirement on OpenSSL is not listed as a copy of it ([#8](https://github.com/cpecontainers/app-sample-inventory/issues/8)) ([c6b10c7](https://github.com/cpecontainers/app-sample-inventory/commit/c6b10c70fc16969ad71cbc24bc9ffab8b7f1b369))
+
 ## [0.3.0](https://github.com/cpecontainers/app-sample-inventory/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 
