@@ -2,4 +2,91 @@
 # The cpecontainers catalogue reads this file from the default branch.
 apiVersion: cpecontainers.io/v1alpha1
 kind: CompatibilityRecords
-records: []
+records:
+  - appVersion: 0.3.1
+    date: 2026-12-14
+    firmware:
+      name: prplOS
+      version: 5.2.1
+      build: r0+32319-24d86c7a82
+      architecture: x86-64
+      target: emulated
+    executionEnvironment: generic (lxc:5.0.3)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
+    result: pass
+    measured:
+      # The process's resident memory; the execution unit's MemoryInUse read 1240 KB.
+      memoryBytes: 1060000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU() from ghcr.io by its amd64 tag, with HostObject binding / at /host as type=mount,rbind,ro. A plain bind,ro of / is refused by LXC and the container does not start.
+      - name: inventory
+        result: pass
+        note: 722 components, 716 of them from opkg, the kernel, and OpenSSL and wpa_supplicant found in binaries, including an OpenSSL copy linked into obuspa. Firmware from the data model, Build from openwrt_release.
+      - name: report
+        result: pass
+        note: A 270 KB TR-181 Bulk Data report, NameValuePair, with the Bearer token, reached the collector.
+      - name: drift
+        result: pass
+        note: Three gateways of this build reported the same ExecutableDigest over 480 files. Adding a program to one, or appending a byte to its curl with the version string unchanged, gave it a digest no peer shared.
+      - name: usp-broker
+        result: pass
+        note: The gateway's agent served the object and its Component table.
+  - appVersion: 0.3.1
+    date: 2026-12-14
+    firmware:
+      name: RDK-B
+      version: 2026Q1
+      build: rdk-generic-broadband-image-armefi64-rdk-broadband-20261210003214
+      architecture: arm64
+      target: emulated
+    executionEnvironment: default (dsm, Dobby)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
+    result: pass
+    measured:
+      memoryBytes: 528000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU() from the release's bundle, which binds / read-only and recursively at /host.
+      - name: inventory
+        result: pass
+        note: This image keeps no package database, so 9 components, the kernel and 8 found in binaries, among them dropbear 2020.81, curl 7.82.0, Mbed TLS 2.16.3, zlib 1.2.11 and an OpenSSL 3.0.5 linked into obuspa. Firmware from the data model.
+      - name: drift
+        result: pass
+        note: ExecutableDigest over 1080 files.
+      - name: usp-broker
+        result: pass
+        note: The gateway's agent served the object and its Component table.
+  - appVersion: 0.3.1
+    date: 2026-12-14
+    firmware:
+      name: OpenWrt
+      version: 24.10.8
+      build: r29233-443ec4032a
+      architecture: x86-64
+      target: emulated
+    executionEnvironment: oci (swmodd, crun), iopsys TR-181 stack
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+    result: partial
+    measured:
+      memoryBytes: 528000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU() from ghcr.io by its amd64 tag.
+      - name: host-filesystem
+        result: unavailable
+        note: swmodd has no way to grant a host path here, so the app reported Status KernelOnly with the kernel alone.
+      - name: usp-broker
+        result: unavailable
+        note: The harness, run without its USP settings, offered no Broker socket.

@@ -102,6 +102,23 @@ NameValuePair encoding, with every parameter named in full:
 
 `inventory --once` prints the same report to stdout and exits.
 
+## Seen working
+
+Release 0.3.1, installed through each firmware's own software module
+management, in [cpe-labs](https://github.com/ispx-limited/cpe-labs),
+emulated. The records are in `compatibility.yaml`.
+
+| Firmware | Grant of `/` | Found | Resident |
+|---|---|---|---|
+| prplOS 5.2.1 | HostObject `type=mount,rbind,ro` (a plain `bind,ro` of `/` is refused) | 722 components: 716 opkg packages, the kernel, an OpenSSL linked into `obuspa` | 1.1 MB |
+| RDK-B 2026Q1 | Read-only recursive bind in the bundle | No package database: the kernel and 8 components from binaries, among them dropbear 2020.81, curl 7.82.0, Mbed TLS 2.16.3 and zlib 1.2.11 | 0.5 MB |
+| OpenWrt 24.10.8 (swmodd) | None possible | The kernel only, `Status` `KernelOnly` | 0.5 MB |
+
+On prplOS, three gateways of one build reported the same
+`ExecutableDigest` over 480 files. Adding a program to one, or appending
+a byte to its `curl` without touching its version string, gave it a digest
+no peer shared.
+
 ## Settings
 
 | Variable | Sets | Default |
