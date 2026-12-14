@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/cpecontainers/app-sample-inventory/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Added
+
+* Build beside Firmware, so the exact revision is not lost ([#6](https://github.com/cpecontainers/app-sample-inventory/issues/6)) ([b269385](https://github.com/cpecontainers/app-sample-inventory/commit/b2693858aa3afdb45fcac728f23aadac6b98abf2))
+
 ## [0.2.0](https://github.com/cpecontainers/app-sample-inventory/compare/v0.1.0...v0.2.0) (2026-12-14)
 
 
