@@ -259,6 +259,14 @@ fn markers_in(path: &Path) -> Vec<(&'static str, String)> {
         buf.copy_within(tail_start..carry + n, 0);
         carry = keep;
     }
+    // Reading hundreds of the firmware's files would otherwise fill the
+    // page cache, which a container's memory accounting counts as the
+    // app's. The app never reads a file twice, so the cache is no use.
+    use std::os::unix::io::AsRawFd;
+    // SAFETY: an advisory call on a descriptor this function owns.
+    unsafe {
+        libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+    }
     found
 }
 
@@ -314,16 +322,28 @@ pub fn scan(root: &Path, host: bool) -> Inventory {
         .unwrap_or_default();
 
     let pkgs = packages(root, &os_id);
-    let mut known: HashSet<String> = pkgs.iter().map(|c| c.name.clone()).collect();
+    let packaged: Vec<(String, String)> = pkgs
+        .iter()
+        .map(|c| (c.name.clone(), c.version.clone()))
+        .collect();
     inv.components.extend(pkgs);
+    let mut seen: HashSet<(&'static str, String)> = HashSet::new();
     for path in files(root) {
         for (name, version) in markers_in(&path) {
-            // A library and its tools carry the same marker, so the first
-            // is enough, and a package of the same name already names it.
-            // A package under another name (libopenssl3 for openssl) does
-            // not: the binary's entry names the upstream project, which is
-            // what vulnerability records are filed against.
-            if !known.insert(name.to_string()) {
+            // Each distinct version once: a library and its tools carry the
+            // same marker, but a copy linked statically into one program
+            // can be a different version from the shared library, and both
+            // matter. A package of the same name and version already names
+            // it. A package under another name (libopenssl3 for openssl)
+            // does not: the binary's entry names the upstream project,
+            // which is what vulnerability records are filed against.
+            if !seen.insert((name, version.clone())) {
+                continue;
+            }
+            if packaged
+                .iter()
+                .any(|(n, v)| n == name && v.starts_with(&version))
+            {
                 continue;
             }
             let shown = Path::new("/").join(path.strip_prefix(root).unwrap_or(&path));
@@ -461,6 +481,46 @@ mod tests {
                 .unwrap()
                 .source,
             "opkg"
+        );
+        // A different version from the package's is reported: a static copy.
+        put(&r, "usr/bin/tool", &elf(b"BusyBox v1.30.1"));
+        let inv = scan(&r, true);
+        assert_eq!(
+            inv.components
+                .iter()
+                .filter(|c| c.name == "busybox")
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn each_distinct_version_is_reported_once() {
+        let r = root();
+        put(&r, "usr/bin/agent", &elf(b"OpenSSL 3.0.5 5 Jul 2022"));
+        put(
+            &r,
+            "usr/lib/libcrypto.so.3",
+            &elf(b"OpenSSL 3.0.15 3 Sep 2024"),
+        );
+        put(
+            &r,
+            "usr/lib/libssl.so.3",
+            &elf(b"OpenSSL 3.0.15 3 Sep 2024"),
+        );
+        let inv = scan(&r, true);
+        let v: Vec<_> = inv
+            .components
+            .iter()
+            .filter(|c| c.name == "openssl")
+            .map(|c| (c.version.as_str(), c.source.as_str()))
+            .collect();
+        assert_eq!(
+            v,
+            [
+                ("3.0.5", "/usr/bin/agent"),
+                ("3.0.15", "/usr/lib/libcrypto.so.3")
+            ]
         );
     }
 

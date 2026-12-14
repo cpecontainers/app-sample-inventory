@@ -33,12 +33,15 @@ on the [usp](https://github.com/cpecontainers/usp) library.
 | `/etc/os-release`, `/etc/openwrt_release` | OS name, firmware build | |
 | opkg (`/usr/lib/opkg/status`, `/var/lib/opkg/status`), dpkg, apk | Every installed package and its version | `package` |
 | Executables and libraries under `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/lib`, `/usr/lib` | Versions of OpenSSL, BusyBox, dropbear, dnsmasq, curl, hostapd, wpa_supplicant, Mbed TLS, lighttpd, OpenVPN and zlib, from the version string each prints | `binary` |
-| `Device.DeviceInfo.SoftwareVersion` over USP | The firmware version, when no release file names it | |
+| `Device.DeviceInfo.SoftwareVersion` over USP | The firmware version, in place of a release file's, when the Broker's socket for clients is there | |
 
 Files are read, never run, and only ELF files are searched for version
-strings, in pieces, so a large library is never held whole in memory. A
-component found in a binary is not listed again when a package of the
-same name is: the package database is the firmer source. A package under
+strings, in pieces, so a large library is never held whole in memory, and
+each is dropped from the page cache once read. Each distinct version of a
+component is listed once, so a copy linked statically into one program
+shows beside the shared library. A component found in a binary is not
+listed again when a package of the same name and version is: the package
+database is the firmer source. A package under
 another name, such as `libopenssl3`, does not hide the binary's entry,
 since vulnerability records are filed against the upstream project.
 
