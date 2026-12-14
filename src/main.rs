@@ -252,10 +252,10 @@ fn main() {
         let root_path = Path::new(&root);
         let host = root_path.join("etc").is_dir() || root_path.join("usr").is_dir();
         let mut inv = scan::scan(root_path, host);
-        if inv.firmware.is_empty() {
-            if let Some(v) = firmware_from_data_model(client_socket.as_deref()) {
-                inv.firmware = v;
-            }
+        // The firmware's own data model names its build better than a
+        // release file does: on RDK-B os-release gives only "6.1".
+        if let Some(v) = firmware_from_data_model(client_socket.as_deref()) {
+            inv.firmware = v;
         }
         let at = now();
         let body = bulk_data(&inv, at);
