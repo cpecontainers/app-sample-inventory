@@ -58,10 +58,30 @@ and `Status` says `KernelOnly`.
 | `Status` | `Complete`, or `KernelOnly` without the host filesystem |
 | `Kernel`, `OS`, `Firmware` | As found |
 | `ScannedAt` | When the inventory was taken |
+| `ExecutableDigest` | SHA-256 of one line per executable and library read, `PATH SHA256`, in a fixed order |
+| `ExecutableCount` | How many executables and libraries were read |
 | `Component.{i}.Type` | `kernel`, `package` or `binary` |
 | `Component.{i}.Name`, `.Version` | As the source names them |
 | `Component.{i}.Source` | How it was found: `uname`, `opkg`, `dpkg`, `apk`, or the file a version string was read from |
+| `Component.{i}.SHA256` | For a `binary` entry, the SHA-256 of the file it was read from |
 | `Component.{i}.PURL` | A package URL: `pkg:deb/` and `pkg:apk/` with the OS's ID where the package database says, `pkg:generic/` otherwise |
+
+## Spotting a gateway that changed
+
+Every gateway on one firmware build should report the same components
+and the same `ExecutableDigest`. Where the reports are received, compare
+each gateway with its peers on the same build: an extra or missing
+package, a different version, or a digest no peer shares means something
+on that gateway changed after it left the factory. The digest catches a
+replaced program whose version string was left as it was. Seeing it needs
+nothing from the vendor: the fleet is its own baseline.
+
+What a difference means is for the ISP to decide. It may be an update the
+ISP pushed to some gateways and not others, a subscriber's own change on
+firmware that allows one, a gateway left behind by a campaign, or someone
+who should not have been there. A match proves nothing: whoever controls a
+gateway as root can also hide from this app. A mismatch is a reason to
+look.
 
 ## The report
 

@@ -11,6 +11,7 @@
 
 mod report;
 mod scan;
+mod sha256;
 
 use scan::Inventory;
 use std::path::Path;
@@ -38,6 +39,8 @@ static SCHEMA: Schema = Schema {
         param("OS", usp::STRING),
         param("Firmware", usp::STRING),
         param("ScannedAt", usp::DATE_TIME),
+        param("ExecutableDigest", usp::STRING),
+        param("ExecutableCount", usp::UNSIGNED_INT),
     ],
     events: &[],
     tables: &[Table {
@@ -50,6 +53,7 @@ static SCHEMA: Schema = Schema {
             param("Version", usp::STRING),
             param("Source", usp::STRING),
             param("PURL", usp::STRING),
+            param("SHA256", usp::STRING),
         ],
     }],
 };
@@ -99,6 +103,14 @@ fn params(inv: &Inventory, scanned_at: u64) -> Vec<(String, String)> {
         ("Firmware".to_string(), inv.firmware.clone()),
         ("ScannedAt".to_string(), date_time(scanned_at)),
         (
+            "ExecutableDigest".to_string(),
+            inv.executable_digest.clone(),
+        ),
+        (
+            "ExecutableCount".to_string(),
+            inv.executable_count.to_string(),
+        ),
+        (
             "ComponentNumberOfEntries".to_string(),
             inv.components.len().to_string(),
         ),
@@ -111,6 +123,7 @@ fn params(inv: &Inventory, scanned_at: u64) -> Vec<(String, String)> {
             ("Version", &c.version),
             ("Source", &c.source),
             ("PURL", &c.purl),
+            ("SHA256", &c.sha256),
         ] {
             out.push((format!("Component.{n}.{k}"), v.to_string()));
         }
@@ -144,7 +157,7 @@ fn bulk_data(inv: &Inventory, scanned_at: u64) -> String {
         body.push_str(&json_string(&format!("{ROOT}{k}")));
         body.push(':');
         // Counts are numbers in the encoding; everything else is text.
-        if k.ends_with("NumberOfEntries") {
+        if k.ends_with("NumberOfEntries") || k == "ExecutableCount" {
             body.push_str(&v);
         } else {
             body.push_str(&json_string(&v));
@@ -162,6 +175,8 @@ impl Model for Shared {
             ("Kernel", inv.kernel.clone()),
             ("OS", inv.os.clone()),
             ("Firmware", inv.firmware.clone()),
+            ("ExecutableDigest", inv.executable_digest.clone()),
+            ("ExecutableCount", inv.executable_count.to_string()),
         ];
         if self.scanned_at > 0 {
             v.push(("ScannedAt", date_time(self.scanned_at)));
@@ -195,6 +210,7 @@ impl Model for Shared {
                         ("Version", c.version.clone()),
                         ("Source", c.source.clone()),
                         ("PURL", c.purl.clone()),
+                        ("SHA256", c.sha256.clone()),
                     ],
                 )
             })
@@ -300,7 +316,10 @@ mod tests {
                 version: "2.90-r4".into(),
                 source: "opkg".into(),
                 purl: "pkg:generic/dnsmasq@2.90-r4".into(),
+                sha256: String::new(),
             }],
+            executable_digest: "ab".into(),
+            executable_count: 3,
         }
     }
 
