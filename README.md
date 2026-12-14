@@ -30,10 +30,10 @@ on the [usp](https://github.com/cpecontainers/usp) library.
 | Source | What it gives | Type |
 |---|---|---|
 | The kernel the container shares | The kernel release | `kernel` |
-| `/etc/os-release`, `/etc/openwrt_release` | OS name, firmware build | |
+| `/etc/os-release`, `/etc/openwrt_release` | OS name, the build | |
 | opkg (`/usr/lib/opkg/status`, `/var/lib/opkg/status`), dpkg, apk | Every installed package and its version | `package` |
 | Executables and libraries under `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/lib`, `/usr/lib` | Versions of OpenSSL, BusyBox, dropbear, dnsmasq, curl, hostapd, wpa_supplicant, Mbed TLS, lighttpd, OpenVPN and zlib, from the version string each prints | `binary` |
-| `Device.DeviceInfo.SoftwareVersion` over USP | The firmware version, in place of a release file's, when the Broker's socket for clients is there | |
+| `Device.DeviceInfo.SoftwareVersion` over USP | The firmware version, when the Broker's socket for clients is there | |
 
 Files are read, never run, and only ELF files are searched for version
 strings, in pieces, so a large library is never held whole in memory, and
@@ -56,7 +56,9 @@ and `Status` says `KernelOnly`.
 | Parameter | |
 |---|---|
 | `Status` | `Complete`, or `KernelOnly` without the host filesystem |
-| `Kernel`, `OS`, `Firmware` | As found |
+| `Kernel`, `OS` | As found |
+| `Firmware` | The firmware version from the data model, what an ACS knows it by; without the Broker, the same as `Build` |
+| `Build` | The build as the release files name it: OpenWrt's and prplOS's revision, or os-release's `BUILD_ID` or `VERSION_ID` |
 | `ScannedAt` | When the inventory was taken |
 | `ExecutableDigest` | SHA-256 of one line per executable and library read, `PATH SHA256`, in a fixed order |
 | `ExecutableCount` | How many executables and libraries were read |

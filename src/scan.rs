@@ -36,7 +36,11 @@ pub struct Component {
 #[derive(Debug, Default, PartialEq)]
 pub struct Inventory {
     pub os: String,
+    /// The firmware's own version, from its data model when it answers.
     pub firmware: String,
+    /// The build as the release files name it: OpenWrt's revision, or
+    /// os-release's BUILD_ID or VERSION_ID.
+    pub build: String,
     pub kernel: String,
     /// False when no host filesystem is mounted: only the kernel is known.
     pub host: bool,
@@ -323,7 +327,7 @@ pub fn scan(root: &Path, host: bool) -> Inventory {
                 .and_then(|t| shell_var(t, "DISTRIB_DESCRIPTION"))
         })
         .unwrap_or_default();
-    inv.firmware = openwrt
+    inv.build = openwrt
         .as_deref()
         .and_then(|t| shell_var(t, "DISTRIB_REVISION"))
         .or_else(|| os_release.as_deref().and_then(|t| shell_var(t, "BUILD_ID")))
@@ -586,7 +590,7 @@ mod tests {
         );
         let inv = scan(&r, true);
         assert_eq!(
-            (inv.os.as_str(), inv.firmware.as_str()),
+            (inv.os.as_str(), inv.build.as_str()),
             ("OpenWrt 24.10.8", "r29233-443ec4032a")
         );
     }
