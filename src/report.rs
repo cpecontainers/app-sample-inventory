@@ -39,7 +39,9 @@ impl Url {
     }
 }
 
-pub fn post(url: &Url, body: &str, timeout: Duration) -> Result<(), String> {
+/// Posts a TR-181 HTTP Bulk Data JSON report, NameValuePair encoding, with
+/// the gateway's token when it has one.
+pub fn post(url: &Url, body: &str, token: Option<&str>, timeout: Duration) -> Result<(), String> {
     let host = url.host.trim_start_matches('[').trim_end_matches(']');
     let addr = (host, url.port)
         .to_socket_addrs()
@@ -55,9 +57,12 @@ pub fn post(url: &Url, body: &str, timeout: Duration) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     // One write, so the request leaves in one segment where it fits.
     let request = format!(
-        "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json; charset=UTF-8\r\nBBF-Report-Format: NameValuePair\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
         url.path,
         url.host,
+        token
+            .map(|t| format!("Authorization: Bearer {t}\r\n"))
+            .unwrap_or_default(),
         body.len(),
         body
     );
@@ -117,9 +122,11 @@ mod tests {
             port,
             path: "/r".into(),
         };
-        post(&url, "{}", Duration::from_secs(2)).unwrap();
+        post(&url, "{}", Some("t0k"), Duration::from_secs(2)).unwrap();
         let request = server.join().unwrap();
         assert!(request.starts_with("POST /r HTTP/1.1\r\n"));
+        assert!(request.contains("BBF-Report-Format: NameValuePair\r\n"));
+        assert!(request.contains("Authorization: Bearer t0k\r\n"));
         assert!(request.ends_with("\r\n\r\n{}"));
     }
 }
