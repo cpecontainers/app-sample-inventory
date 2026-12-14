@@ -28,6 +28,9 @@ pub struct Component {
     /// version string was read from.
     pub source: String,
     pub purl: String,
+    /// The SHA-256 of the file a `binary` entry was read from; empty for
+    /// the others.
+    pub sha256: String,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -38,6 +41,11 @@ pub struct Inventory {
     /// False when no host filesystem is mounted: only the kernel is known.
     pub host: bool,
     pub components: Vec<Component>,
+    /// The SHA-256 of one line per executable and library read, in order,
+    /// "PATH SHA256": the same on every gateway of one firmware build
+    /// unless one of them has been changed.
+    pub executable_digest: String,
+    pub executable_count: usize,
 }
 
 /// Version strings that name a component, as `(name, marker)`: the
@@ -138,6 +146,7 @@ fn packages(root: &Path, os_id: &str) -> Vec<Component> {
                     version: version.to_string(),
                     source: source.to_string(),
                     purl,
+                    sha256: String::new(),
                 });
             }
         }
@@ -154,6 +163,7 @@ fn packages(root: &Path, os_id: &str) -> Vec<Component> {
                     name: name.to_string(),
                     version: version.to_string(),
                     source: "apk".into(),
+                    sha256: String::new(),
                     purl: format!(
                         "pkg:apk/{}/{}@{}",
                         purl_safe(os_id),
@@ -223,14 +233,15 @@ fn version_at(buf: &[u8]) -> Option<String> {
     v.contains('.').then(|| v.to_string())
 }
 
-/// The components named in one file, read in pieces so a large library
-/// never sits whole in memory.
-fn markers_in(path: &Path) -> Vec<(&'static str, String)> {
+/// The components named in one file and the file's SHA-256, read in
+/// pieces so a large library never sits whole in memory.
+fn markers_in(path: &Path) -> (Vec<(&'static str, String)>, String) {
     const CHUNK: usize = 64 * 1024;
     const OVERLAP: usize = 64;
     let Ok(mut f) = fs::File::open(path) else {
-        return Vec::new();
+        return (Vec::new(), String::new());
     };
+    let mut hash = crate::sha256::Sha256::default();
     let mut found: Vec<(&'static str, String)> = Vec::new();
     let mut buf = vec![0u8; CHUNK + OVERLAP];
     let mut carry = 0;
@@ -239,6 +250,7 @@ fn markers_in(path: &Path) -> Vec<(&'static str, String)> {
             Ok(0) | Err(_) => break,
             Ok(n) => n,
         };
+        hash.update(&buf[carry..carry + n]);
         let data = &buf[..carry + n];
         for (name, marker) in MARKERS {
             if found.iter().any(|(n, _)| n == name) {
@@ -267,7 +279,7 @@ fn markers_in(path: &Path) -> Vec<(&'static str, String)> {
     unsafe {
         libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
     }
-    found
+    (found, hash.hex())
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -290,6 +302,7 @@ pub fn scan(root: &Path, host: bool) -> Inventory {
             version: kernel.clone(),
             source: "uname".into(),
             purl: format!("pkg:generic/linux@{}", purl_safe(&kernel)),
+            sha256: String::new(),
         });
     }
     if !host {
@@ -328,8 +341,13 @@ pub fn scan(root: &Path, host: bool) -> Inventory {
         .collect();
     inv.components.extend(pkgs);
     let mut seen: HashSet<(&'static str, String)> = HashSet::new();
+    let mut listing = String::new();
     for path in files(root) {
-        for (name, version) in markers_in(&path) {
+        let shown = Path::new("/").join(path.strip_prefix(root).unwrap_or(&path));
+        let (found, sha) = markers_in(&path);
+        listing.push_str(&format!("{} {sha}\n", shown.display()));
+        inv.executable_count += 1;
+        for (name, version) in found {
             // Each distinct version once: a library and its tools carry the
             // same marker, but a copy linked statically into one program
             // can be a different version from the shared library, and both
@@ -346,16 +364,17 @@ pub fn scan(root: &Path, host: bool) -> Inventory {
             {
                 continue;
             }
-            let shown = Path::new("/").join(path.strip_prefix(root).unwrap_or(&path));
             inv.components.push(Component {
                 kind: "binary",
                 name: name.to_string(),
                 purl: format!("pkg:generic/{}@{}", name, purl_safe(&version)),
                 version,
                 source: shown.display().to_string(),
+                sha256: sha.clone(),
             });
         }
     }
+    inv.executable_digest = crate::sha256::hex(listing.as_bytes());
     inv
 }
 
@@ -495,6 +514,26 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_executable_changes_the_digest() {
+        let r = root();
+        put(&r, "usr/sbin/dropbear", &elf(b"SSH-2.0-dropbear_2022.83"));
+        put(&r, "bin/busybox", &elf(b"BusyBox v1.36.1"));
+        let a = scan(&r, true);
+        assert_eq!(a.executable_count, 2);
+        assert_eq!(scan(&r, true).executable_digest, a.executable_digest);
+        // Same version string, different bytes: a replaced program.
+        put(
+            &r,
+            "usr/sbin/dropbear",
+            &elf(b"SSH-2.0-dropbear_2022.83 patched"),
+        );
+        let b = scan(&r, true);
+        assert_ne!(b.executable_digest, a.executable_digest);
+        let d = b.components.iter().find(|c| c.name == "dropbear").unwrap();
+        assert_eq!(d.sha256.len(), 64);
+    }
+
+    #[test]
     fn each_distinct_version_is_reported_once() {
         let r = root();
         put(&r, "usr/bin/agent", &elf(b"OpenSSL 3.0.5 5 Jul 2022"));
@@ -531,7 +570,7 @@ mod tests {
         body.extend_from_slice(b"OpenSSL 1.1.1w  11 Sep 2023");
         put(&r, "lib/libssl.so", &elf(&body));
         assert_eq!(
-            markers_in(&r.join("lib/libssl.so")),
+            markers_in(&r.join("lib/libssl.so")).0,
             [("openssl", "1.1.1w".to_string())]
         );
     }
