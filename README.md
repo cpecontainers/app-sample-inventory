@@ -13,6 +13,14 @@ dnsmasq, dropbear, hostapd, curl. This app says which of those, at which
 versions, a firmware build carries, so they can be matched where the
 report is received. The gateway carries no vulnerability database.
 
+It is a sample, and it is a check from the outside, not a substitute for
+the vendor's own work. The vendor that builds a firmware is the one that
+knows what is in it: it should keep a software bill of materials for every
+build, follow the vulnerabilities filed against each package in its stack,
+and ship fixed builds, and in the EU the Cyber Resilience Act makes that a
+manufacturer's duty. What this app finds is a reason to ask the vendor, and
+evidence for the ISP while it does.
+
 It is built from the
 [cpecontainers app template](https://github.com/cpecontainers/app-template),
 on the [usp](https://github.com/cpecontainers/usp) library.
