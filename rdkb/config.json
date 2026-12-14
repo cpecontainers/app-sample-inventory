@@ -12,12 +12,11 @@
       "additionalGids": []
     },
     "args": [
-      "/usr/bin/app"
+      "/usr/bin/inventory"
     ],
     "cwd": "/",
     "env": [
-      "PATH=/usr/bin",
-      "APP_INTERVAL_SECONDS=60"
+      "PATH=/usr/bin"
     ],
     "capabilities": {
       "bounding": [
@@ -59,7 +58,7 @@
     "path": "rootfs",
     "readonly": true
   },
-  "hostname": "app",
+  "hostname": "inventory",
   "mounts": [
     {
       "destination": "/tmp",
@@ -84,12 +83,13 @@
       ]
     },
     {
-      "destination": "/etc/resolv.conf",
+      "destination": "/var/run/usp",
       "type": "bind",
-      "source": "/etc/resolv.conf",
+      "source": "/var/run/usp",
       "options": [
-        "bind",
-        "ro"
+        "rbind",
+        "nosuid",
+        "nodev"
       ]
     },
     {
@@ -99,6 +99,17 @@
       "options": [
         "nosuid",
         "noexec",
+        "nodev"
+      ]
+    },
+    {
+      "destination": "/host",
+      "type": "bind",
+      "source": "/",
+      "options": [
+        "rbind",
+        "ro",
+        "nosuid",
         "nodev"
       ]
     }
@@ -129,6 +140,9 @@
       },
       {
         "type": "mount"
+      },
+      {
+        "type": "network"
       }
     ],
     "maskedPaths": [

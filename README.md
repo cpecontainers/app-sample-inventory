@@ -1,162 +1,103 @@
-# app-template
+# app-sample-inventory
 
-A starting point for an app that runs on a broadband gateway.
+A sample app from [cpecontainers](https://github.com/cpecontainers): what
+is installed on a gateway. It lists the kernel, the OS, the firmware build,
+every package the firmware's package database knows, and the versions of
+common components found inside its executables and libraries, and
+publishes them as one TR-181 object.
 
-It holds everything around the app and almost no app: a static build
-for three architectures, an image that contains only the binary, a size
-budget that CI enforces, signed releases, a manifest, and a procedure
-for proving an install on real gateway firmware. The code is a
-heartbeat of about a hundred lines, there so that all of that can be
-seen working before the first line of a real app is written.
+An ACS matches a gateway's firmware version against vulnerability records
+filed for the gateway product. Most of what is exploitable on a gateway is
+filed against what is inside it instead: the kernel, BusyBox, OpenSSL,
+dnsmasq, dropbear, hostapd, curl. This app says which of those, at which
+versions, a firmware build carries, so they can be matched where the
+report is received. The gateway carries no vulnerability database.
 
-[app-sample-probe](https://github.com/cpecontainers/app-sample-probe) is an app built from
-this template.
+It is a sample, and it is a check from the outside, not a substitute for
+the vendor's own work. The vendor that builds a firmware is the one that
+knows what is in it: it should keep a software bill of materials for every
+build, follow the vulnerabilities filed against each package in its stack,
+and ship fixed builds, and in the EU the Cyber Resilience Act makes that a
+manufacturer's duty. What this app finds is a reason to ask the vendor, and
+evidence for the ISP while it does.
 
-## The space an app gets
+It is built from the
+[cpecontainers app template](https://github.com/cpecontainers/app-template),
+on the [usp](https://github.com/cpecontainers/usp) library.
 
-A gateway is a networking appliance with a little room left over. Plan
-for an app container of about 16 MB of memory and a few megabytes of
-disk for everything in it; some gateways give no more. The gateway's
-total memory is not the number that matters.
+## What it reads
 
-The heartbeat, measured, is the floor an app starts from:
+| Source | What it gives | Type |
+|---|---|---|
+| The kernel the container shares | The kernel release | `kernel` |
+| `/etc/os-release`, `/etc/openwrt_release` | OS name, firmware build | |
+| opkg (`/usr/lib/opkg/status`, `/var/lib/opkg/status`), dpkg, apk | Every installed package and its version | `package` |
+| Executables and libraries under `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/lib`, `/usr/lib` | Versions of OpenSSL, BusyBox, dropbear, dnsmasq, curl, hostapd, wpa_supplicant, Mbed TLS, lighttpd, OpenVPN and zlib, from the version string each prints | `binary` |
+| `Device.DeviceInfo.SoftwareVersion` over USP | The firmware version, when no release file names it | |
 
-| | |
+Files are read, never run, and only ELF files are searched for version
+strings, in pieces, so a large library is never held whole in memory. A
+component found in a binary is not listed again when a package of the
+same name is: the package database is the firmer source. A package under
+another name, such as `libopenssl3`, does not hide the binary's entry,
+since vulnerability records are filed against the upstream project.
+
+The gateway's root filesystem is read where it is mounted into the
+container, read-only, at `/host`. Without it only the kernel is known,
+and `Status` says `KernelOnly`.
+
+## The object
+
+`Device.X_CPECONTAINERS-IO_Inventory.`
+
+| Parameter | |
 |---|---|
-| Binary, armv7 | 364 KB |
-| Binary, aarch64 | 351 KB |
-| Binary, x86_64 and the image | 380 KB |
-| Resident memory, running on prplOS 5.2.1 | 344 KB |
-| Processes and threads | 1 |
-| Writes to storage | none |
+| `Status` | `Complete`, or `KernelOnly` without the host filesystem |
+| `Kernel`, `OS`, `Firmware` | As found |
+| `ScannedAt` | When the inventory was taken |
+| `Component.{i}.Type` | `kernel`, `package` or `binary` |
+| `Component.{i}.Name`, `.Version` | As the source names them |
+| `Component.{i}.Source` | How it was found: `uname`, `opkg`, `dpkg`, `apk`, or the file a version string was read from |
+| `Component.{i}.PURL` | A package URL: `pkg:deb/` and `pkg:apk/` with the OS's ID where the package database says, `pkg:generic/` otherwise |
 
-Three choices keep an app near it:
+## The report
 
-- **One static binary in an empty image.** No shell, no libc, no base
-  layer. What the image holds is what the gateway stores and loads.
-- **No TLS library.** One is about a megabyte. The heartbeat reports
-  over plain HTTP; add TLS when the app needs it and state what it
-  cost.
-- **Bounded everything.** A fixed number of sockets and buffers, totals
-  and not samples, nothing kept that grows.
+At start and then once a day, a TR-181 HTTP Bulk Data report, JSON in the
+NameValuePair encoding, with every parameter named in full:
 
-## Run it
-
-```bash
-cargo run -- --once
-APP_INTERVAL_SECONDS=5 APP_COLLECTOR_URL=http://collector.example/reports cargo run
+```json
+{"Report":[{"CollectionTime":1797268294,
+  "Device.X_CPECONTAINERS-IO_Inventory.Status":"Complete",
+  "Device.X_CPECONTAINERS-IO_Inventory.Kernel":"6.6.144",
+  "Device.X_CPECONTAINERS-IO_Inventory.ComponentNumberOfEntries":212,
+  "Device.X_CPECONTAINERS-IO_Inventory.Component.2.Name":"dnsmasq",
+  "Device.X_CPECONTAINERS-IO_Inventory.Component.2.Version":"2.90-r4",
+  "Device.X_CPECONTAINERS-IO_Inventory.Component.2.PURL":"pkg:generic/dnsmasq@2.90-r4"}]}
 ```
 
-Settings are environment variables, because that is the one channel
-every software module runtime gives an app at install.
+`inventory --once` prints the same report to stdout and exits.
+
+## Settings
 
 | Variable | Sets | Default |
 |---|---|---|
-| `APP_INTERVAL_SECONDS` | Time between heartbeats | 60 |
-| `APP_COLLECTOR_URL` | `http://` URL each heartbeat is posted to | none |
-
-Each heartbeat is one line on stdout and, with a collector, one POST:
-
-```json
-{"app":"app","version":"0.0.0","time":1796938963,"count":1}
-```
-
-On a gateway stdout usually goes nowhere, so the POST is the only sign
-of life anyone outside can see. An app needs one.
-
-## Start an app from it
-
-Use this repository as a template, then:
-
-1. Rename `app`: the package in `Cargo.toml`, the binary in
-   `Dockerfile`, `.github/workflows/release-please.yml`,
-   `.github/workflows/ci.yml` and `rdkb/config.json`, and the name in
-   `app.yaml`.
-2. Replace `src/main.rs` with the app. `src/report.rs`, the HTTP POST,
-   is worth keeping. Keep the settings in the environment, and report
-   what the container could not do instead of failing quietly.
-3. Give `rdkb/config.json` what the app needs on RDK-B: its settings
-   and their defaults in `env`, and the mounts. It shares the gateway's
-   network and resolver as it stands; a USP Service also needs the
-   Broker's sockets, `/var/run/usp`, bound in.
-4. Set the app's size budget in `app.yaml` and
-   `.github/workflows/ci.yml`. Raise it deliberately, with the reason.
-5. Run the procedure in [docs/testing.md](docs/testing.md) and keep
-   what it showed.
-
-Name the repository for what it is. In the cpecontainers organisation a
-sample app is `app-sample-<name>` and a maintained app is
-`app-<name>`; `app-template` is this repository and no app takes that
-name. The image is published under the repository's name, so the two
-never differ. Repositories elsewhere are named as their owners like.
-
-`app.yaml` says what the app is, what it ships and what it needs from a
-gateway. List what it needs under `spec.requires`, by the names in the
-index's [features.yaml](https://github.com/cpecontainers/index/blob/main/features.yaml),
-each as required or optional, with what the app does without it. The
-catalogue shows each with its description, and
-[cpecontainers.io/features](https://cpecontainers.io/features/) lists
-them all with how a gateway provides each. A need no name covers is
-added there by pull request, not invented in one app.
-
-[docs/gateways.md](docs/gateways.md) is what a gateway gives an app and
-what it withholds without saying so. Read it before the first install:
-on each firmware it describes, a mistake can end with the app reported
-as running and doing nothing.
-
-## Releases
-
-Merging the Release PR tags the version and publishes, from the release
-workflow: static binaries for armv7, aarch64 and x86_64 with
-`SHA256SUMS` and a build provenance attestation each, and an image for
-the same three architectures at `ghcr.io/<owner>/<repo>:<version>`,
-signed with cosign's keyless signing. `image.txt` on the release gives
-the image by digest.
-
-Each architecture's image is also tagged by itself, `<version>-amd64`,
-`<version>-arm64` and `<version>-armv7`, for gateways whose puller
-cannot read a multi-architecture image. `images-by-architecture.txt` on
-the release lists them by digest, and each is signed.
-
-Two settings belong to the repository's owner:
-
-- The Release PR is opened by the workflow. Allow it under Settings,
-  Actions, General, "Allow GitHub Actions to create and approve pull
-  requests", for the organisation and the repository. Without it the
-  release workflow fails on its first run.
-- A new package on `ghcr.io` starts private. Make it public in the
-  package's settings after the first release.
-
-RDK-B pulls no image. Its software module manager fetches a tar of an
-OCI bundle over HTTP and runs it with Dobby, so each release also
-carries `<name>-rdkb-arm64.tar` and `<name>-rdkb-armv7.tar`, around the
-same binaries and in the same sums and attestations. An install passes
-an app no settings on RDK-B; they are in the bundle. To change one,
-make a bundle around the released binary:
-
-```bash
-rdkb/bundle.sh app-aarch64-unknown-linux-musl arm64 app.tar \
-  APP_COLLECTOR_URL=http://collector.example/reports
-```
-
-Serve it over HTTP from a host whose name has a dot in it, and install
-it by URL with `ExecutionEnvRef="default"`.
-
-No gateway we know of checks a signature at install. The signatures are
-for whoever serves the package to the gateway to check first.
-
-This repository publishes no releases of its own; its release workflow
-is switched off here and runs in the repositories made from it.
+| `INVENTORY_HOST_ROOT` | Where the gateway's root filesystem is mounted | `/host` |
+| `INVENTORY_REPORT_URL` | `http://` URL the report is posted to | none |
+| `INVENTORY_REPORT_TOKEN` | Sent as `Authorization: Bearer` | none |
+| `INVENTORY_INTERVAL_SECONDS` | Time between inventories, 60 at least | 86400 |
+| `INVENTORY_CLIENT_SOCKET` | The Broker's socket for clients | `/var/run/usp/broker_agent_path`, then `/run/usp/broker_agent_path` |
+| `INVENTORY_SERVICE_SOCKET` | The Broker's socket for Services | `/var/run/usp/broker_controller_path`, then `/run/usp/broker_controller_path` |
 
 ## Limitations
 
-- `http://` collectors only, and no credentials.
-- Settings are read at start. Changing one is a reinstall or a restart.
-- The heartbeat has run on prplOS 5.2.1 (x86-64, emulated) and, from
-  its bundles, on RDK-B 2026Q1 (64-bit Arm, emulated). The gateway
-  notes also cover OpenWrt, from runs of
-  [app-sample-probe](https://github.com/cpecontainers/app-sample-probe). Nothing here says
-  anything runs on other firmware, or on hardware.
-- The RDK-B bundles have run on the 64-bit Arm reference image only,
-  the armv7 one as a 32-bit process on its 64-bit kernel. Neither has
-  run on a 32-bit gateway.
+- **A firmware without a package database** is known only by its kernel
+  and the components the app recognises in its binaries.
+- **A version string is a strong guess, not a fact.** `Source` names the
+  file, so a reader can check it.
+- **Backported fixes are invisible.** A vendor that patches OpenSSL
+  without changing its version string still reports the old version, and
+  a match against it is a candidate to check, not a finding.
+- **The host filesystem is a broad grant.** Read-only, but it is the whole
+  gateway. A gateway vendor or ISP may reasonably refuse it.
+- **Plain HTTP for the report**, as the template: TLS would add about a
+  megabyte. Send it to a collector on the ISP's side.

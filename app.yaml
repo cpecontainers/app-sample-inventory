@@ -3,15 +3,16 @@
 apiVersion: cpecontainers.io/v1alpha1
 kind: Application
 metadata:
-  name: app
-  displayName: App
+  name: inventory
+  displayName: Software inventory
   license: Apache-2.0
-  description: A heartbeat. Replace with one sentence saying what the app does.
+  description: A sample app that lists what is installed on a gateway, its kernel, OS, firmware, packages and the versions inside its binaries, as a TR-181 object sent as Bulk Data, for matching against vulnerability records where it is received.
 spec:
   capability:
-    category: example
+    category: security
+    observationPoint: gateway
     settings: environment
-    output: [stdout-json, http-post]
+    output: [usp-parameters, bulk-data-json, stdout-json]
   implementations:
     - execution: container
       language: rust
@@ -25,11 +26,14 @@ spec:
     persistentWrites: none
   requires:
     # Names from features.yaml in github.com/cpecontainers/index.
-    # required: the app does nothing useful without it.
-    # optional: one feature is unavailable without it, named in "without".
-    - feature: network
+    - feature: host-filesystem
+      level: required
+    - feature: collector
       level: optional
-      without: Nothing is delivered to a collector.
-    - feature: wan-egress-http
+      without: The inventory is published only as a USP Service and on stdout.
+    - feature: usp-broker
       level: optional
-      without: Nothing is delivered to a collector.
+      without: Nothing is published to the data model.
+    - feature: usp-broker-agent-socket
+      level: optional
+      without: Firmware that keeps no release file has no firmware version listed.
