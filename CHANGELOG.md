@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/cpecontainers/app-sample-inventory/compare/v0.3.1...v0.4.0) (2026-12-16)
+
+
+### Added
+
+* a linux/mips64 build, for big-endian Octeon gateways ([#11](https://github.com/cpecontainers/app-sample-inventory/issues/11)) ([df7dda5](https://github.com/cpecontainers/app-sample-inventory/commit/df7dda5e7a767b297cc0785db61a97caae79c7b7))
+
 ## [0.3.1](https://github.com/cpecontainers/app-sample-inventory/compare/v0.3.0...v0.3.1) (2026-12-14)
 
 
