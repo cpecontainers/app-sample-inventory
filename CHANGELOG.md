@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/cpecontainers/app-sample-inventory/compare/v0.4.0...v0.4.1) (2026-12-22)
+
+
+### Fixed
+
+* stop when the gateway stops the app, on every runtime ([#13](https://github.com/cpecontainers/app-sample-inventory/issues/13)) ([abf643b](https://github.com/cpecontainers/app-sample-inventory/commit/abf643b76292947dc78643cbebee2b4d37de5ae5))
+
 ## [0.4.0](https://github.com/cpecontainers/app-sample-inventory/compare/v0.3.1...v0.4.0) (2026-12-16)
 
 
