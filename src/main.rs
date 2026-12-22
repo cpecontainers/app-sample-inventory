@@ -243,6 +243,9 @@ fn now() -> u64 {
 }
 
 fn main() {
+    // The app is its container's first process, which gets no stop
+    // signal unless it asks: without this a stop waits for the kill.
+    usp::stop::exit_on_signal();
     let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let once = std::env::args().any(|a| a == "--once");
     let root = env("INVENTORY_HOST_ROOT").unwrap_or_else(|| "/host".into());
